@@ -65,3 +65,8 @@ docs/user-guide/build/
 # LaTeX build output (design spec): figures, converted fonts, PDF
 docs/design/build/
 docs/design/SutureAI-Design-Spec.pdf
+
+# Local AI / agent tooling & ephemeral scratch
+.claude/
+.tmp/
+

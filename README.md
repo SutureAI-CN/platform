@@ -1,8 +1,8 @@
 # SutureAI · Training Report Dashboard
 
-快速上手请阅 **[QUICKSTART.md](./QUICKSTART.md)**：本地一条命令 `npm start` 即可同时启动前后端（首次运行会自动安装依赖）。现场演示请按 **[docs/demo-script.md](./docs/demo-script.md)** 操作。
+快速上手请阅 **[QUICKSTART.md](./QUICKSTART.md)**：本地一条命令 `npm start` 即可同时启动前后端（首次运行会自动安装依赖）。现场演示请按 **[docs/demo-script.md](./docs/demo-script.md)** 操作；视频 VLM 阶段时间划分验收标准见 **[docs/vlm-phase-acceptance.md](./docs/vlm-phase-acceptance.md)**。
 
-SutureAI 缝合技能训练平台：学生上传训练录像 → 视频评分 → 生成报告 → 教师查看全班状况并评审 → 学生查看评审、提出疑问。前端是 React（Vite），后端是 FastAPI + SQLite（`server/`）。
+SutureAI 缝合技能训练平台：学生上传训练录像 → 视频评分 → 生成报告 → 教师查看全班状况并评审 → 学生查看评审、提出疑问。前端是 React（Vite，`src/`），后端是 FastAPI + SQLite（`server/`），前后端严格通过 `/api/*` 边界通信，以便后续按需拆分为独立的客户端与后端仓库。
 
 ## 功能概览
 
@@ -20,6 +20,8 @@ SutureAI 缝合技能训练平台：学生上传训练录像 → 视频评分 �
 - **登录**：服务端会话（httpOnly cookie），密码 scrypt 哈希存储；登录后按角色进入学生主页或教师端
 
 ## 架构
+
+前端（`src/`）与后端（`server/`）之间仅通过 `/api/*` HTTP 接口通信，不共享运行时代码，支持未来拆分为独立的前端与后端仓库。
 
 ```
 浏览器 (Vite/React :5173) ──/api 代理──▶ FastAPI (:8000) ──▶ SQLite  data/app.db
