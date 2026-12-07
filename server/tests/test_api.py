@@ -22,6 +22,12 @@ def new_session(client: TestClient, task_id: str = "simple-suturing") -> dict:
     return res.json()
 
 
+def test_health_endpoint(client):
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
 def test_auth_flow(client):
     assert client.get("/api/auth/me").status_code == 401
     bad = client.post("/api/auth/login", json={"email": "alex@demo.local", "password": "nope"})

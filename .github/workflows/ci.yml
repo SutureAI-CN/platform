@@ -34,3 +34,15 @@ jobs:
       - name: Run pytest
         working-directory: server
         run: pytest
+
+  docker:
+    name: Docker build & compose check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+      - name: Build backend image
+        run: docker build -f docker/backend.Dockerfile .
+      - name: Build frontend image
+        run: docker build -f docker/frontend.Dockerfile .
