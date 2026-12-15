@@ -8,6 +8,13 @@ dist/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.db
+*.db-*
+*.sqlite*
 
 # Logs & cache
 npm-debug.log*
@@ -36,6 +43,7 @@ coverage/
 *.mov
 *.webm
 *.mkv
+*.avi
 
 # Runtime-served assets under public/ (reports reference /picture/… and /video/…)
 public/video/*
