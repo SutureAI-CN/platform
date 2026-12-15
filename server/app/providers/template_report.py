@@ -69,7 +69,8 @@ def _issue_text(code: str, event: dict[str, Any], lang: str) -> dict[str, str]:
     if lib:
         return lib
     title = (event.get("labelZh") or label_zh(code)) if lang == "zh" else None
-    return {"title": title or event["label"], "why": event.get("detail", ""), "drill": ""}
+    why = (event.get("detailZh") if lang == "zh" else None) or event.get("detail", "")
+    return {"title": title or event["label"], "why": why, "drill": ""}
 
 
 def _event_impact(e: dict[str, Any]) -> float:
