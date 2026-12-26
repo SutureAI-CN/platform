@@ -14,7 +14,7 @@ from .base import ReportProvider, ScoringProvider
 from .demo import DemoScoringProvider
 from .http_scoring import HttpScoringProvider, ScoringApiClient
 from .mock_scoring import MockScoringProvider
-from .registry import ProviderRegistry
+from .registry import ProviderRegistry, ProviderSpec
 from .template_report import TemplateReportProvider
 
 default_scoring_registry: ProviderRegistry[ScoringProvider] = ProviderRegistry(
@@ -69,10 +69,28 @@ def _build_template_report_provider(settings: Settings) -> ReportProvider:
     return TemplateReportProvider(delay_s=settings.mock_report_delay_s)
 
 
-default_scoring_registry.register("mock", _build_mock_scoring_provider)
-default_scoring_registry.register("http", _build_http_scoring_provider)
-default_scoring_registry.register("demo", _build_demo_scoring_provider)
-default_report_registry.register("template", _build_template_report_provider)
+default_scoring_registry.register(
+    "mock",
+    _build_mock_scoring_provider,
+    description="Deterministic offline mock scoring provider for local development and tests.",
+)
+default_scoring_registry.register(
+    "http",
+    _build_http_scoring_provider,
+    description="Asynchronous HTTP JSON v1 adapter targeting the external SutureAI scoring service.",
+    required_settings=("scoring_url",),
+)
+default_scoring_registry.register(
+    "demo",
+    _build_demo_scoring_provider,
+    description="Registered demo-recording matcher with configurable fallback provider.",
+    required_settings=("demo_dir",),
+)
+default_report_registry.register(
+    "template",
+    _build_template_report_provider,
+    description="Deterministic bilingual template-based training report generator.",
+)
 
 
 def build_scoring_provider(settings: Settings) -> ScoringProvider:
@@ -85,6 +103,7 @@ def build_report_provider(settings: Settings) -> ReportProvider:
 
 __all__ = [
     "ProviderRegistry",
+    "ProviderSpec",
     "build_report_provider",
     "build_scoring_provider",
     "default_report_registry",

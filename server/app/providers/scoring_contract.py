@@ -92,6 +92,10 @@ SCORING_RESULT_V1_JSON_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": {"type": "string"},
         },
+        "notesZh": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+        },
         "model": {
             "type": "object",
             "required": ["name", "version"],
