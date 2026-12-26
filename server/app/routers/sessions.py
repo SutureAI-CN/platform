@@ -124,21 +124,26 @@ def upload_video(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The uploaded file is empty.")
 
     duration = duration_seconds if duration_seconds and 0 < duration_seconds < 6 * 3600 else None
-    db.add(
-        Video(
-            session_id=ts.id,
-            path=stored.relative_path,
-            original_filename=(file.filename or "")[:255] or None,
-            mime_type=mime,
-            size_bytes=stored.size_bytes,
-            duration_s=duration,
-            sha256=stored.sha256,
+    try:
+        db.add(
+            Video(
+                session_id=ts.id,
+                path=stored.relative_path,
+                original_filename=storage.sanitize_original_filename(file.filename),
+                mime_type=mime,
+                size_bytes=stored.size_bytes,
+                duration_s=duration,
+                sha256=stored.sha256,
+            )
         )
-    )
-    ts.status = S.UPLOADED.value
-    ts.progress = 0.0
-    ts.uploaded_at = utcnow()
-    db.commit()
+        ts.status = S.UPLOADED.value
+        ts.progress = 0.0
+        ts.uploaded_at = utcnow()
+        db.commit()
+    except Exception:
+        db.rollback()
+        storage.delete_quietly(settings.video_dir / name)
+        raise
     db.refresh(ts)
     return session_out(ts)
 
@@ -150,8 +155,8 @@ def get_video(
 ) -> FileResponse:
     if ts.video is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No video uploaded for this session.")
-    path = settings.video_dir / ts.video.path
-    if not path.is_file():
+    path = storage.safe_video_path(settings.video_dir, ts.video.path)
+    if path is None or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Video file is missing on the server.")
     # FileResponse handles Range requests, so the report player can seek.
     return FileResponse(path, media_type=ts.video.mime_type)

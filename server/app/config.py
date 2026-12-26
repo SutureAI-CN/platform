@@ -33,8 +33,8 @@ class Settings:
     # Uploads
     max_upload_mb: int = field(default_factory=lambda: int(_env("MAX_UPLOAD_MB", "1024")))
 
-    # Pipeline providers: "demo" (registered demo videos, else fallback) | "mock" |
-    # (future) "http"  /  "template" | (future) "llm"
+    # Pipeline providers: "demo" (registered demo videos, else fallback) | "mock" | "http"
+    # and report provider: "template" | (future) "llm"
     scoring_provider: str = field(default_factory=lambda: _env("SCORING_PROVIDER", "demo"))
     report_provider: str = field(default_factory=lambda: _env("REPORT_PROVIDER", "template"))
     mock_scoring_delay_s: float = field(
@@ -44,12 +44,27 @@ class Settings:
         default_factory=lambda: float(_env("MOCK_REPORT_DELAY_S", "4"))
     )
 
+    # External HTTP video scoring service (providers/http_scoring.py)
+    scoring_url: str = field(
+        default_factory=lambda: _env("SCORING_URL", "http://127.0.0.1:9000")
+    )
+    scoring_api_key: str = field(default_factory=lambda: _env("SCORING_API_KEY", ""))
+    scoring_timeout_s: float = field(
+        default_factory=lambda: float(_env("SCORING_TIMEOUT_S", "600"))
+    )
+    scoring_poll_interval_s: float = field(
+        default_factory=lambda: float(_env("SCORING_POLL_INTERVAL_S", "1"))
+    )
+    scoring_request_timeout_s: float = field(
+        default_factory=lambda: float(_env("SCORING_REQUEST_TIMEOUT_S", "30"))
+    )
+
     # Demo recordings (providers/demo.py)
     demo_dir: Path = field(
         default_factory=lambda: Path(_env("DEMO_DIR", str(REPO_ROOT / "server" / "demo")))
     )
     demo_analysis_s: float = field(default_factory=lambda: float(_env("DEMO_ANALYSIS_S", "24")))
-    # What to do with uploads that are not registered demo videos: "mock" | "reject"
+    # What to do with uploads that are not registered demo videos: "mock" | "http" | "reject"
     demo_fallback: str = field(default_factory=lambda: _env("DEMO_FALLBACK", "mock"))
 
     # Background worker
