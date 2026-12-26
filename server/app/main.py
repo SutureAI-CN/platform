@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from .config import Settings, get_settings
 from .db import Database
 from .providers import build_report_provider, build_scoring_provider
-from .routers import auth, dashboard, instructor, reports, sessions, tasks
+from .routers.registry import default_router_registry
 from .seed import has_cohorts, is_empty, seed
 from .services.pipeline import Pipeline, Worker
 
@@ -56,15 +56,7 @@ def create_app(settings: Settings | None = None, *, auto_seed: bool = True) -> F
         build_report_provider(settings),
     )
 
-    for r in (
-        auth.router,
-        tasks.router,
-        sessions.router,
-        reports.router,
-        dashboard.router,
-        instructor.router,
-    ):
-        app.include_router(r)
+    app.state.mounted_routers = default_router_registry.mount_all(app)
 
     @app.get("/api/health", tags=["meta"])
     def health() -> dict[str, str]:
