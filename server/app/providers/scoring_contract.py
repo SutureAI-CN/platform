@@ -14,6 +14,7 @@ from .dimensions import DIMENSIONS_BY_KEY
 
 VALID_SEVERITIES = frozenset({"normal", "warning", "error"})
 VALID_DIMENSION_KEYS = tuple(DIMENSIONS_BY_KEY.keys())
+_ALLOWED_DIMENSION_FIELDS = frozenset({"key", "score", "metrics"})
 
 
 class ScoringContractError(ValueError):
@@ -156,6 +157,12 @@ def _validate_dimensions(raw_dims: Any) -> list[dict[str, Any]]:
         if not isinstance(dim, dict):
             raise ScoringContractError(f"'{prefix}' must be an object.")
 
+        extra_fields = sorted(set(dim.keys()) - _ALLOWED_DIMENSION_FIELDS)
+        if extra_fields:
+            raise ScoringContractError(
+                f"'{prefix}' contains unexpected field(s): {extra_fields}."
+            )
+
         key = dim.get("key")
         if not isinstance(key, str) or key not in DIMENSIONS_BY_KEY:
             raise ScoringContractError(
@@ -168,7 +175,7 @@ def _validate_dimensions(raw_dims: Any) -> list[dict[str, Any]]:
         score = _require_int_range(dim.get("score"), f"{prefix}.score", 0, 100)
         entry: dict[str, Any] = {"key": key, "score": score}
 
-        if "metrics" in dim and dim["metrics"] is not None:
+        if "metrics" in dim:
             metrics = dim["metrics"]
             if not isinstance(metrics, dict):
                 raise ScoringContractError(f"'{prefix}.metrics' must be an object.")

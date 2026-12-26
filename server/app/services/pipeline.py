@@ -8,6 +8,7 @@ than one worker process ever runs.
 from __future__ import annotations
 
 import logging
+import math
 import threading
 from typing import Any
 
@@ -197,10 +198,16 @@ class Pipeline:
         last = {"value": -1.0, "stage": None}
 
         def write(fraction: float, stage: str) -> None:
-            value = lo + (hi - lo) * min(1.0, max(0.0, fraction))
+            if (
+                isinstance(fraction, bool)
+                or not isinstance(fraction, (int, float))
+                or not math.isfinite(fraction)
+            ):
+                return
+            mapped = lo + (hi - lo) * min(1.0, max(0.0, float(fraction)))
+            value = max(last["value"], mapped) if last["value"] >= 0.0 else mapped
             if stage == last["stage"] and value - last["value"] < 0.005:
                 return  # skip no-op writes
-            last.update(value=value, stage=stage)
             with self.database.session() as db:
                 db.execute(
                     update(TrainingSession)
@@ -208,6 +215,7 @@ class Pipeline:
                     .values(progress=round(value, 4), stage=stage)
                 )
                 db.commit()
+            last.update(value=value, stage=stage)
 
         return write
 

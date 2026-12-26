@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -129,6 +130,34 @@ def _extract_error_fields(response: httpx.Response) -> tuple[str, str, str | Non
     return code, message, user_message, retryable
 
 
+def _require_positive_finite(value: Any, name: str) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0.0
+    ):
+        raise ValueError(f"{name} must be a finite number > 0, got {value!r}.")
+    return float(value)
+
+
+def _require_non_empty_id(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must not be empty.")
+    return value.strip()
+
+
+def _sanitize_upload_filename(original_filename: str | None, fallback: str) -> str:
+    if original_filename:
+        # Strip both POSIX '/' and Windows '\' directory prefixes so Linux servers
+        # never leak client-side Windows paths (e.g. C:\Users\alice\clip.mp4).
+        cleaned = original_filename.replace("\\", "/").rstrip("/")
+        basename = cleaned.rsplit("/", 1)[-1].strip()
+        if basename and basename not in {".", ".."}:
+            return basename
+    return fallback
+
+
 class ScoringApiClient:
     """Low-level HTTP client for the v1 video scoring API."""
 
@@ -146,8 +175,12 @@ class ScoringApiClient:
             raise ValueError("Scoring service base_url must not be empty.")
         self.base_url = cleaned
         self.api_key = api_key
-        self.request_timeout_s = request_timeout_s
-        self.upload_timeout_s = upload_timeout_s
+        self.request_timeout_s = _require_positive_finite(
+            request_timeout_s, "request_timeout_s"
+        )
+        self.upload_timeout_s = _require_positive_finite(
+            upload_timeout_s, "upload_timeout_s"
+        )
         self._transport = transport
 
     def _headers(self) -> dict[str, str]:
@@ -231,14 +264,25 @@ class ScoringApiClient:
         sha256: str | None = None,
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        upload_name = Path(original_filename).name if original_filename else video_path.name
+        clean_job_id = _require_non_empty_id(job_id, "job_id")
+        clean_task_id = _require_non_empty_id(task_id, "task_id")
+        upload_name = _sanitize_upload_filename(original_filename, video_path.name)
         mime_type = mimetypes.guess_type(upload_name)[0] or "application/octet-stream"
 
         data: dict[str, str] = {
-            "jobId": job_id,
-            "taskId": task_id,
+            "jobId": clean_job_id,
+            "taskId": clean_task_id,
         }
         if duration_s is not None:
+            if (
+                isinstance(duration_s, bool)
+                or not isinstance(duration_s, (int, float))
+                or not math.isfinite(duration_s)
+                or duration_s < 0.0
+            ):
+                raise ValueError(
+                    f"duration_s must be a finite number >= 0, got {duration_s!r}."
+                )
             data["durationSeconds"] = str(duration_s)
         if sha256:
             data["sha256"] = sha256
@@ -264,12 +308,14 @@ class ScoringApiClient:
         return result
 
     def get_job(self, job_id: str) -> dict[str, Any]:
+        clean_job_id = _require_non_empty_id(job_id, "job_id")
+        encoded_job_id = quote(clean_job_id, safe="")
         try:
             with self._client(self.request_timeout_s) as client:
-                response = client.get(f"/v1/jobs/{job_id}")
+                response = client.get(f"/v1/jobs/{encoded_job_id}")
         except httpx.HTTPError as exc:
             raise ScoringServiceError(
-                f"Scoring service request failed while polling job {job_id}: {exc}",
+                f"Scoring service request failed while polling job {clean_job_id}: {exc}",
                 code="network_error",
                 retryable=True,
             ) from exc
@@ -279,12 +325,14 @@ class ScoringApiClient:
         return result
 
     def delete_job(self, job_id: str) -> dict[str, Any] | None:
+        clean_job_id = _require_non_empty_id(job_id, "job_id")
+        encoded_job_id = quote(clean_job_id, safe="")
         try:
             with self._client(self.request_timeout_s) as client:
-                response = client.delete(f"/v1/jobs/{job_id}")
+                response = client.delete(f"/v1/jobs/{encoded_job_id}")
         except httpx.HTTPError as exc:
             raise ScoringServiceError(
-                f"Scoring service request failed while deleting job {job_id}: {exc}",
+                f"Scoring service request failed while deleting job {clean_job_id}: {exc}",
                 code="network_error",
                 retryable=True,
             ) from exc
@@ -309,8 +357,10 @@ class HttpScoringProvider:
         if not getattr(client, "base_url", "").strip():
             raise ValueError("ScoringApiClient base_url must not be empty.")
         self.client = client
-        self.timeout_s = timeout_s
-        self.poll_interval_s = poll_interval_s
+        self.timeout_s = _require_positive_finite(timeout_s, "timeout_s")
+        self.poll_interval_s = _require_positive_finite(
+            poll_interval_s, "poll_interval_s"
+        )
         self.sleep_fn = sleep_fn
         self.clock_fn = clock_fn
 
@@ -396,6 +446,12 @@ class HttpScoringProvider:
                 continue
 
             status = job.get("status")
+            if not isinstance(status, str):
+                raise ScoringServiceError(
+                    f"Unexpected job status for session {ctx.session_id}: {status!r}",
+                    code="invalid_response",
+                    retryable=False,
+                )
 
             if status in {"queued", "running"}:
                 raw_progress = job.get("progress")
@@ -430,13 +486,20 @@ class HttpScoringProvider:
                 raw_user_msg = err.get("userMessage")
                 if isinstance(raw_user_msg, str) and raw_user_msg.strip():
                     raise UserFacingError(raw_user_msg.strip())
-                code = err.get("code") if isinstance(err.get("code"), str) and err.get("code") else "scoring_failed"
+                raw_code = err.get("code")
+                code = (
+                    raw_code.strip()
+                    if isinstance(raw_code, str) and raw_code.strip()
+                    else "scoring_failed"
+                )
+                raw_message = err.get("message")
                 message = (
-                    err.get("message")
-                    if isinstance(err.get("message"), str) and err.get("message")
+                    raw_message.strip()
+                    if isinstance(raw_message, str) and raw_message.strip()
                     else "Video scoring failed."
                 )
-                retryable = bool(err.get("retryable", False))
+                raw_retryable = err.get("retryable")
+                retryable = raw_retryable if isinstance(raw_retryable, bool) else False
                 raise ScoringServiceError(
                     f"{code}: {message}",
                     code=code,
