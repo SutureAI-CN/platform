@@ -5,6 +5,8 @@ services:
       dockerfile: docker/backend.Dockerfile
     expose:
       - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       SUTURE_DATA_DIR: /app/data
     env_file:
