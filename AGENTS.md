@@ -1,35 +1,32 @@
-# Repository Agent Guidelines (`SutureAI-CN/platform`)
+# `SutureAI-CN/platform` — L2 Repo Manifest
 
-This repository follows the organization-wide engineering standard in
-[SutureAI-CN/.github `AGENTS.md`](https://github.com/SutureAI-CN/.github/blob/main/AGENTS.md).
-Whenever org and repo instructions overlap, follow the stricter rule.
+> **Parent Standards**: Always read **L0** [`SutureAI-CN/.github/AGENTS.md`](https://github.com/SutureAI-CN/.github/blob/main/AGENTS.md) first; load L1 docs (`git-and-pr-workflow.md`, `architecture-and-registries.md`, `dual-env-and-docker.md`) only when relevant.
+> **How to Extend**: Read [`docs/extension-playbook.md`](./docs/extension-playbook.md) before adding a provider, API router, demo recording, or contract change.
 
-## Non-Negotiable Rules
+## Repo Boundaries & Runtime Contract
 
-1. **Plain Chinese PR / approval header first**:
-   - The top of every Pull Request description and every approval request MUST begin with a handwritten, plain-language Chinese section titled `## 变更摘要（中文）` explaining what changed, why, the exact scope, and how it was verified.
-   - This repository intentionally omits a local `.github/pull_request_template.md` so it inherits `SutureAI-CN/.github/PULL_REQUEST_TEMPLATE.md` as the single source of truth.
-2. **Strict docs-vs-code separation**:
-   - Documentation changes (`docs/**`, `README.md`, `QUICKSTART.md`, `*.md`, `*.tex`) MUST live on standalone `docs/<topic>` branches and PRs.
-   - Never mix documentation edits into feature/fix/chore code PRs (and vice versa).
-3. **Architecture & decoupling**:
-   - Frontend (`src/`) communicates with the backend (`server/`) strictly through the `/api/*` HTTP boundary so the client and backend can be split cleanly into separate repositories later. Do not share runtime code across `src/` and `server/`.
-   - Scoring integrations go strictly through the `ScoringProvider` HTTP contract (`docs/video-scoring-api.md`), never by directly importing modules from the `scoring` repository.
-4. **Docker-first runtime**:
-   - The default unified entrypoint is port `8000` (the frontend Nginx container serves the built SPA and reverse-proxies `/api/` to `backend:8000`).
-   - Backend persistent state (SQLite DB and uploaded videos) is stored at `/app/data` (`SUTURE_DATA_DIR=/app/data`, bind-mounted from `./data`).
-   - Keep `GET /api/health` unauthenticated and side-effect-free for container healthchecks.
+- **Unified Container Entrypoint**: Port `8000` (Nginx serves Vite SPA and reverse-proxies `/api/` to `backend:8000`).
+- **Frontend ↔ Backend Boundary**: `src/` talks to `server/` strictly via `/api/*` HTTP endpoints; never share runtime imports across `src/` and `server/`.
+- **Cross-Repo Scoring Boundary**: External scoring integrates strictly via `ScoringProvider` (`HttpScoringProvider`) and `schemaVersion: 1` contract (`server/app/providers/scoring_contract.py`); never import `suture_scoring`.
+- **Persistence & Health**: SQLite DB + uploads live under `/app/data` (`SUTURE_DATA_DIR=/app/data`). Keep `GET /api/health` unauthenticated and side-effect-free.
+- **No Local PR Template**: Intentionally inherits `SutureAI-CN/.github/PULL_REQUEST_TEMPLATE.md`.
 
-## Verification & Local Commands
+## Verification Commands
 
-Run these before committing or opening a PR:
+- **Pre-PR Ecosystem Gate (WSL / Linux)**:
+  ```bash
+  python3 ../.github/tools/eco_doctor.py check --repo . --base-ref origin/main --markdown
+  ```
+- **Backend Offline Tests**:
+  - Windows PowerShell: `server\.venv\Scripts\python.exe -m pytest server\tests`
+  - WSL (using Windows venv without clobbering `.venv`):
+    ```bash
+    cd server && ./.venv/Scripts/python.exe -m pytest --basetemp='F:\ws-dev\systems\ar-suture-ai\.tmp\pytest-platform' < /dev/null
+    ```
+- **Frontend Build**: `npm run build` (from WSL: `cmd.exe /c "call npm run build" < /dev/null`)
+- **Docker Config Check**: `docker compose config -q` (from WSL: `cmd.exe /c "docker compose config -q" < /dev/null`)
 
-- **Docker full stack (default)**: `docker compose up --build` (validate config with `docker compose config -q`)
-- **Frontend build**: `npm run build`
-- **Backend tests (Windows PowerShell)**: `server\.venv\Scripts\pytest.exe` (or run `pytest` from `server/`)
-- **Local dev (optional non-Docker)**: `npm start`
+## Hygiene Guardrails
 
-## Hygiene
-
-- Put ephemeral agent/test artifacts in `.tmp/` and remove them before committing.
-- Never commit `.env`, `data/` runtime files, or large media (`*.mp4`, `*.mov`, `*.webm`, `*.mkv`).
+- Ephemeral test/agent scratch belongs in `.tmp/` and must be removed before commit.
+- Never commit `.env`, `data/` runtime DBs/videos, `.claude/`, or LaTeX `build/` artifacts.
